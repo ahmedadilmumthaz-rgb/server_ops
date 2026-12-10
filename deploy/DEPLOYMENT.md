@@ -1,6 +1,6 @@
 # Baremetal Linux VPS Deployment Guide
 
-This guide walks through deploying **ServerOps** on a fresh Ubuntu (22.04 / 24.04) or Debian (12) baremetal VPS with PostgreSQL, Nginx, UFW, PM2, systemd, and HTTPS via Let's Encrypt.
+This guide walks through deploying **ServerOps** on a fresh Ubuntu (22.04 / 24.04) or Debian (12) baremetal VPS with PostgreSQL, Nginx, UFW, PM2, systemd, and HTTPS via **Cloudflare Origin Server Certificates** (Full Strict SSL).
 
 ---
 
@@ -10,7 +10,7 @@ SSH into your VPS as `root` (or a sudo-enabled user) and install the required sy
 
 ```bash
 sudo apt update && sudo apt upgrade -y
-sudo apt install -y curl git rsync openssl postgresql postgresql-contrib nginx ufw certbot python3-certbot-nginx
+sudo apt install -y curl git rsync openssl postgresql postgresql-contrib nginx ufw
 ```
 
 Install **Node.js 22+ (or 24)** and **PM2**:
@@ -153,9 +153,27 @@ sudo systemctl restart serverops
 
 ---
 
-## 6. Configure Nginx Reverse Proxy & HTTPS
+## 6. Configure Nginx Reverse Proxy & Cloudflare Origin Certificate
 
-ServerOps binds to `127.0.0.1:3000` by default. Expose it securely behind Nginx + TLS:
+ServerOps binds to `127.0.0.1:3000` by default. Expose it behind Nginx over HTTPS using a Cloudflare Origin Server Certificate.
+
+### 6.1 Create & Install Cloudflare Origin Certificate
+
+1. In the Cloudflare Dashboard, select your domain and go to **SSL/TLS → Origin Server → Create Certificate**.
+2. Generate a certificate (e.g., RSA 2048 or ECDSA, 15 years) covering `ops.yourdomain.com` (or `*.yourdomain.com`).
+3. Save the certificate and private key on your VPS:
+
+```bash
+sudo mkdir -p /etc/ssl/cloudflare
+sudo nano /etc/ssl/cloudflare/origin.pem   # Paste Origin Certificate
+sudo nano /etc/ssl/cloudflare/origin.key   # Paste Private Key
+sudo chmod 644 /etc/ssl/cloudflare/origin.pem
+sudo chmod 600 /etc/ssl/cloudflare/origin.key
+```
+
+4. In Cloudflare **SSL/TLS → Overview**, set encryption mode to **Full (strict)**, and make sure the DNS `A` record for `ops.yourdomain.com` is **Proxied** (orange cloud).
+
+### 6.2 Enable the Nginx Site
 
 ```bash
 sudo cp /opt/serverops/deploy/nginx-serverops.conf /etc/nginx/sites-available/serverops.conf
@@ -163,7 +181,7 @@ sudo nano /etc/nginx/sites-available/serverops.conf
 # Replace `ops.yourdomain.com` with your actual domain or subdomain
 ```
 
-Enable the site and reload Nginx:
+Enable the site, test syntax, and reload Nginx:
 
 ```bash
 sudo ln -sf /etc/nginx/sites-available/serverops.conf /etc/nginx/sites-enabled/serverops.conf
@@ -171,7 +189,7 @@ sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-### Configure UFW Firewall (Before Enabling!)
+### 6.3 Configure UFW Firewall (Before Enabling!)
 
 Always allow SSH and HTTP/HTTPS before enabling UFW so you don't lock yourself out:
 
@@ -182,17 +200,7 @@ sudo ufw --force enable
 sudo ufw status verbose
 ```
 
-### Issue a Let's Encrypt TLS Certificate
-
-```bash
-sudo certbot --nginx -d ops.yourdomain.com
-```
-
-Verify auto-renewal:
-
-```bash
-sudo certbot renew --dry-run
-```
+> **Tip (Origin Hardening):** Because your domain is proxied through Cloudflare, you can also enable **Authenticated Origin Pulls** in Cloudflare (and uncomment `ssl_client_certificate` / `ssl_verify_client on` in `nginx-serverops.conf`) or restrict ports `80`/`443` in UFW to Cloudflare IP ranges.
 
 ---
 

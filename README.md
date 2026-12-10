@@ -24,7 +24,7 @@ A full-stack Next.js (TypeScript) + PostgreSQL operations dashboard for managing
 
 ## Baremetal Linux VPS Deployment
 
-See the full step-by-step guide in [deploy/DEPLOYMENT.md](deploy/DEPLOYMENT.md) (covering prerequisites, PostgreSQL, `.env`, scoped `sudoers`, `systemd`, Nginx + Let's Encrypt HTTPS, UFW, and troubleshooting).
+See the full step-by-step guide in [deploy/DEPLOYMENT.md](deploy/DEPLOYMENT.md) (covering prerequisites, PostgreSQL, `.env`, scoped `sudoers`, `systemd`, Nginx + Cloudflare Origin Server Certificates, UFW, and troubleshooting).
 
 Quick start on your Ubuntu/Debian VPS (with Node.js 22+, PostgreSQL, Nginx, UFW, and PM2 installed):
 
