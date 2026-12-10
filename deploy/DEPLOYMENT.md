@@ -155,7 +155,7 @@ sudo systemctl restart serverops
 
 ## 6. Configure Nginx Reverse Proxy & Cloudflare Origin Certificate
 
-ServerOps binds to `127.0.0.1:3000` by default. Expose it behind Nginx over HTTPS using a Cloudflare Origin Server Certificate.
+ServerOps binds to `127.0.0.1:4500` by default (avoiding `3000`–`3009`, `4000`–`4174`, etc.). Expose it behind Nginx over HTTPS using a Cloudflare Origin Server Certificate.
 
 ### 6.1 Create & Install Cloudflare Origin Certificate
 

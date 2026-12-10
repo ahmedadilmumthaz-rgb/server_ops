@@ -7,8 +7,9 @@ Type=simple
 User=serverops
 Group=serverops
 WorkingDirectory=/opt/serverops
+Environment=PORT=4500
 EnvironmentFile=/opt/serverops/.env
-ExecStart=/usr/bin/npm run start -- -H 127.0.0.1 -p 3000
+ExecStart=/usr/bin/npm run start -- -H 127.0.0.1 -p 4500
 Restart=always
 RestartSec=5
 StandardOutput=journal
