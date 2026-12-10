@@ -1,0 +1,40 @@
+# Scoped passwordless sudo for the `serverops` service user
+# Install to: /etc/sudoers.d/serverops (chmod 0440)
+
+Cmnd_Alias SERVEROPS_SYSTEMCTL = \
+  /usr/bin/systemctl start *, \
+  /usr/bin/systemctl stop *, \
+  /usr/bin/systemctl restart *, \
+  /usr/bin/systemctl reload *, \
+  /usr/bin/systemctl enable *, \
+  /usr/bin/systemctl disable *, \
+  /usr/bin/systemctl daemon-reload, \
+  /usr/bin/systemctl reboot
+
+Cmnd_Alias SERVEROPS_NGINX = \
+  /usr/sbin/nginx -t, \
+  /usr/bin/tail -n 100 /var/log/nginx/error.log, \
+  /usr/bin/tail -n 100 /var/log/nginx/access.log
+
+Cmnd_Alias SERVEROPS_UFW = \
+  /usr/sbin/ufw status *, \
+  /usr/sbin/ufw --force enable, \
+  /usr/sbin/ufw disable, \
+  /usr/sbin/ufw reload, \
+  /usr/sbin/ufw allow *, \
+  /usr/sbin/ufw deny *, \
+  /usr/sbin/ufw reject *, \
+  /usr/sbin/ufw limit *, \
+  /usr/sbin/ufw --force delete *
+
+Cmnd_Alias SERVEROPS_FILES = \
+  /usr/bin/mv /tmp/serverops-* /etc/nginx/sites-available/*, \
+  /usr/bin/mv /tmp/serverops-* /etc/systemd/system/*, \
+  /usr/bin/chmod 644 /etc/nginx/sites-available/*, \
+  /usr/bin/chmod 644 /etc/systemd/system/*, \
+  /usr/bin/ln -sf /etc/nginx/sites-available/* /etc/nginx/sites-enabled/*, \
+  /usr/bin/rm -f /etc/nginx/sites-enabled/*, \
+  /usr/bin/rm -f /etc/nginx/sites-available/*, \
+  /usr/bin/rm -f /etc/systemd/system/*
+
+serverops ALL=(root) NOPASSWD: SERVEROPS_SYSTEMCTL, SERVEROPS_NGINX, SERVEROPS_UFW, SERVEROPS_FILES

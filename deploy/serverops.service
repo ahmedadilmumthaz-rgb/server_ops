@@ -1,0 +1,18 @@
+[Unit]
+Description=ServerOps Baremetal Control Plane
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=serverops
+Group=serverops
+WorkingDirectory=/opt/serverops
+EnvironmentFile=/opt/serverops/.env
+ExecStart=/usr/bin/npm run start -- -H 127.0.0.1 -p 3000
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

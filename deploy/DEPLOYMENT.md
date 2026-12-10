@@ -1,0 +1,234 @@
+# Baremetal Linux VPS Deployment Guide
+
+This guide walks through deploying **ServerOps** on a fresh Ubuntu (22.04 / 24.04) or Debian (12) baremetal VPS with PostgreSQL, Nginx, UFW, PM2, systemd, and HTTPS via Let's Encrypt.
+
+---
+
+## 1. Prerequisites on the VPS
+
+SSH into your VPS as `root` (or a sudo-enabled user) and install the required system packages:
+
+```bash
+sudo apt update && sudo apt upgrade -y
+sudo apt install -y curl git rsync openssl postgresql postgresql-contrib nginx ufw certbot python3-certbot-nginx
+```
+
+Install **Node.js 22+ (or 24)** and **PM2**:
+
+```bash
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt install -y nodejs
+sudo npm install -g pm2
+```
+
+Verify versions:
+
+```bash
+node -v
+npm -v
+psql --version
+nginx -v
+pm2 -v
+```
+
+---
+
+## 2. Upload or Clone the Repository
+
+On your VPS, place the repository in a staging directory (for example `/root/serverops-src` or `/tmp/serverops-src`), or clone it from your Git remote:
+
+```bash
+git clone <your-repo-url> /tmp/serverops-src
+cd /tmp/serverops-src
+```
+
+---
+
+## 3. Automated Bootstrap (Recommended)
+
+Run the included bootstrap script:
+
+```bash
+sudo bash deploy/setup-vps.sh
+```
+
+What `deploy/setup-vps.sh` does:
+1. Creates a dedicated `serverops` system user.
+2. Syncs the application to `/opt/serverops`.
+3. Creates the `serverops` PostgreSQL role and `serverops` database with a generated password.
+4. Generates `/opt/serverops/.env` with `DATABASE_URL` and a random 64-char `AUTH_SECRET`.
+5. Runs `npm ci` and `npm run build` as `serverops`.
+6. Installs `/etc/sudoers.d/serverops` (`0440`) and validates it with `visudo -cf`.
+7. Installs and enables `/etc/systemd/system/serverops.service`.
+
+Skip to **Section 5** to configure Mailgun & Admin credentials in `.env`.
+
+---
+
+## 4. Manual Setup (Alternative)
+
+If you prefer to configure each component manually:
+
+### 4.1 Create System User & App Directory
+
+```bash
+sudo useradd --system --create-home --shell /bin/bash serverops
+sudo mkdir -p /opt/serverops
+sudo rsync -a --exclude node_modules --exclude .next /tmp/serverops-src/ /opt/serverops/
+sudo chown -R serverops:serverops /opt/serverops
+```
+
+### 4.2 Configure PostgreSQL
+
+```bash
+DB_PASS=$(openssl rand -hex 16)
+echo "Generated DB Password: ${DB_PASS}"
+
+sudo -u postgres psql -c "CREATE USER serverops WITH PASSWORD '${DB_PASS}';"
+sudo -u postgres psql -c "CREATE DATABASE serverops OWNER serverops;"
+```
+
+> **Note:** If you want ServerOps's `/database` page to also create/drop other databases and roles from the UI, grant `CREATEDB CREATEROLE` to `serverops` (or `SUPERUSER` if you want full DB admin control):
+> ```bash
+> sudo -u postgres psql -c "ALTER USER serverops WITH CREATEDB CREATEROLE;"
+> ```
+
+### 4.3 Build the Application
+
+```bash
+cd /opt/serverops
+sudo -u serverops cp .env.example .env
+sudo chmod 600 /opt/serverops/.env
+# Edit /opt/serverops/.env before or after building (see Section 5)
+sudo -u serverops npm ci
+sudo -u serverops npm run build
+```
+
+### 4.4 Install Scoped Sudoers Rules
+
+```bash
+sudo cp /opt/serverops/deploy/sudoers-serverops /etc/sudoers.d/serverops
+sudo chmod 440 /etc/sudoers.d/serverops
+sudo visudo -cf /etc/sudoers.d/serverops
+```
+
+### 4.5 Install & Start the Systemd Service
+
+```bash
+sudo cp /opt/serverops/deploy/serverops.service /etc/systemd/system/serverops.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now serverops
+sudo systemctl status serverops --no-pager
+```
+
+---
+
+## 5. Configure Environment Variables (`/opt/serverops/.env`)
+
+Edit `/opt/serverops/.env`:
+
+```bash
+sudo nano /opt/serverops/.env
+```
+
+Key settings to update:
+
+| Variable | Description |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string (`postgresql://serverops:...@127.0.0.1:5432/serverops`). |
+| `AUTH_SECRET` | 64-char random hex string for JWT session signing (`openssl rand -hex 32`). |
+| `MAILGUN_API_KEY` | Your Mailgun Private API key (`key-...`). |
+| `MAILGUN_DOMAIN` | Verified Mailgun sending domain (e.g., `mg.yourdomain.com`). |
+| `MAILGUN_FROM` | Sender address (e.g., `ServerOps <noreply@mg.yourdomain.com>`). |
+| `MAILGUN_API_URL` | `https://api.mailgun.net` (US) or `https://api.eu.mailgun.net` (EU). |
+| `ADMIN_EMAIL` | Initial admin account email seeded on first boot. |
+| `ADMIN_PASSWORD` | Strong initial admin password. |
+| `OPS_USE_SUDO` | Keep `true` when running as the `serverops` user. |
+
+Restart ServerOps after editing `.env`:
+
+```bash
+sudo systemctl restart serverops
+```
+
+---
+
+## 6. Configure Nginx Reverse Proxy & HTTPS
+
+ServerOps binds to `127.0.0.1:3000` by default. Expose it securely behind Nginx + TLS:
+
+```bash
+sudo cp /opt/serverops/deploy/nginx-serverops.conf /etc/nginx/sites-available/serverops.conf
+sudo nano /etc/nginx/sites-available/serverops.conf
+# Replace `ops.yourdomain.com` with your actual domain or subdomain
+```
+
+Enable the site and reload Nginx:
+
+```bash
+sudo ln -sf /etc/nginx/sites-available/serverops.conf /etc/nginx/sites-enabled/serverops.conf
+sudo nginx -t
+sudo systemctl reload nginx
+```
+
+### Configure UFW Firewall (Before Enabling!)
+
+Always allow SSH and HTTP/HTTPS before enabling UFW so you don't lock yourself out:
+
+```bash
+sudo ufw allow OpenSSH
+sudo ufw allow "Nginx Full"
+sudo ufw --force enable
+sudo ufw status verbose
+```
+
+### Issue a Let's Encrypt TLS Certificate
+
+```bash
+sudo certbot --nginx -d ops.yourdomain.com
+```
+
+Verify auto-renewal:
+
+```bash
+sudo certbot renew --dry-run
+```
+
+---
+
+## 7. First Login & 2FA Verification
+
+1. Open `https://ops.yourdomain.com/login`.
+2. Sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `/opt/serverops/.env`.
+   - On the very first request, ServerOps automatically runs `src/lib/db/schema.sql` and seeds the admin user.
+3. Check your inbox for the 6-digit Mailgun 2FA OTP and enter it to complete sign-in.
+4. Once inside, you can add additional `admin` or `operator` users under **Users** (`/users`).
+
+---
+
+## 8. Updating / Redeploying
+
+When deploying new changes to `/opt/serverops`:
+
+```bash
+cd /opt/serverops
+sudo -u serverops git pull
+sudo -u serverops npm ci
+sudo -u serverops npm run build
+sudo systemctl restart serverops
+```
+
+Check logs at any time with:
+
+```bash
+sudo journalctl -u serverops -n 100 -f
+```
+
+---
+
+## 9. Troubleshooting
+
+- **PM2 shows empty list**: PM2 tracks processes per OS user. If your apps run under another user (e.g. `ubuntu` or `deploy`), either run PM2 under `serverops` or update `/opt/serverops/src/app/api/pm2/route.ts` / `sudoers` to invoke `pm2` as that user.
+- **`sudo: a password is required` errors**: Verify `/etc/sudoers.d/serverops` has mode `0440` and passes `sudo visudo -cf /etc/sudoers.d/serverops`, and check that binary paths (`/usr/bin/systemctl`, `/usr/sbin/nginx`, `/usr/sbin/ufw`) match `which systemctl nginx ufw` on your distro.
+- **Mailgun 401/403**: Double-check `MAILGUN_API_KEY`, `MAILGUN_DOMAIN`, and whether your domain is in the US (`https://api.mailgun.net`) or EU (`https://api.eu.mailgun.net`) region.
+- **Database creation permission denied**: Grant `CREATEDB CREATEROLE` (or `SUPERUSER`) to the `serverops` PostgreSQL user if managing databases/roles from `/database`.
