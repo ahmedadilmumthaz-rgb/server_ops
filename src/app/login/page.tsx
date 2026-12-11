@@ -10,6 +10,8 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [challengeToken, setChallengeToken] = useState("");
+  const [method, setMethod] = useState<"email" | "totp">("email");
+  const [totpAvailable, setTotpAvailable] = useState(false);
   const [deliveredVia, setDeliveredVia] = useState<string>("");
   const [otp, setOtp] = useState("");
   const [error, setError] = useState("");
@@ -33,13 +35,20 @@ export default function LoginPage() {
         return;
       }
       setChallengeToken(data.challengeToken);
-      setDeliveredVia(data.deliveredVia);
+      setMethod(data.method === "totp" ? "totp" : "email");
+      setTotpAvailable(Boolean(data.totpAvailable));
+      setDeliveredVia(data.deliveredVia || "");
       setStep("otp");
-      setInfo(
-        data.deliveredVia === "mailgun"
-          ? `A 6-digit verification code was sent to ${data.email}.`
-          : `Dev mode: check server console for the 6-digit OTP for ${data.email}.`
-      );
+
+      if (data.method === "totp") {
+        setInfo("Enter the 6-digit code from your Authenticator app.");
+      } else {
+        setInfo(
+          data.deliveredVia === "mailgun"
+            ? `A 6-digit verification code was sent to ${data.email}.`
+            : `Dev mode: check server console for the 6-digit OTP for ${data.email}.`
+        );
+      }
     } catch {
       setError("Network error. Please try again.");
     } finally {
@@ -71,7 +80,7 @@ export default function LoginPage() {
     }
   }
 
-  async function handleResend() {
+  async function handleSwitchOrResend(targetMethod: "email" | "totp") {
     setError("");
     setInfo("");
     setLoading(true);
@@ -79,16 +88,26 @@ export default function LoginPage() {
       const res = await fetch("/api/auth/resend-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ challengeToken }),
+        body: JSON.stringify({ challengeToken, method: targetMethod }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Could not resend OTP.");
+        setError(data.error || "Could not switch or resend 2FA code.");
         return;
       }
       setChallengeToken(data.challengeToken);
-      setDeliveredVia(data.deliveredVia);
-      setInfo("A new 6-digit code has been dispatched.");
+      setMethod(data.method === "totp" ? "totp" : "email");
+      setDeliveredVia(data.deliveredVia || "");
+      setOtp("");
+      if (data.method === "totp") {
+        setInfo("Switched to Authenticator App code.");
+      } else {
+        setInfo(
+          data.deliveredVia === "mailgun"
+            ? "A 6-digit verification code was sent to your email."
+            : "Dev mode: check server console for the 6-digit OTP."
+        );
+      }
     } finally {
       setLoading(false);
     }
@@ -104,7 +123,7 @@ export default function LoginPage() {
           <div>
             <h1 className="text-xl font-bold text-slate-100">ServerOps</h1>
             <p className="text-xs text-slate-400">
-              Protected by Mailgun Email 2FA
+              Protected by Email OTP & Authenticator 2FA
             </p>
           </div>
         </div>
@@ -169,14 +188,15 @@ export default function LoginPage() {
             <div className="flex items-center gap-2 text-sm text-slate-300">
               <ShieldCheck className="h-4 w-4 text-emerald-400" />
               <span>
-                Enter 6-digit OTP{" "}
-                {deliveredVia === "mailgun" ? "from your email" : "(dev console)"}
+                {method === "totp"
+                  ? "Authenticator App Code"
+                  : `Email OTP ${deliveredVia === "mailgun" ? "(Mailgun)" : "(Dev Console)"}`}
               </span>
             </div>
 
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Verification Code
+                6-Digit Verification Code
               </label>
               <div className="relative">
                 <KeyRound className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
@@ -200,10 +220,10 @@ export default function LoginPage() {
               disabled={loading || otp.length !== 6}
               className="w-full rounded-lg bg-emerald-600 hover:bg-emerald-500 py-2.5 text-sm font-semibold text-white transition disabled:opacity-50"
             >
-              {loading ? "Verifying OTP..." : "Verify & Sign In"}
+              {loading ? "Verifying..." : "Verify & Sign In"}
             </button>
 
-            <div className="flex items-center justify-between pt-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs">
               <button
                 type="button"
                 onClick={() => {
@@ -216,14 +236,38 @@ export default function LoginPage() {
               >
                 ← Back to login
               </button>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={handleResend}
-                className="text-sky-400 hover:text-sky-300 disabled:opacity-50"
-              >
-                Resend code
-              </button>
+
+              {method === "totp" ? (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => handleSwitchOrResend("email")}
+                  className="text-sky-400 hover:text-sky-300 disabled:opacity-50"
+                >
+                  Use Email OTP instead
+                </button>
+              ) : (
+                <div className="flex items-center gap-3">
+                  {totpAvailable && (
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => handleSwitchOrResend("totp")}
+                      className="text-emerald-400 hover:text-emerald-300 disabled:opacity-50"
+                    >
+                      Use Authenticator
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => handleSwitchOrResend("email")}
+                    className="text-sky-400 hover:text-sky-300 disabled:opacity-50"
+                  >
+                    Resend email
+                  </button>
+                </div>
+              )}
             </div>
           </form>
         )}

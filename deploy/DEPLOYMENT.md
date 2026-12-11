@@ -144,8 +144,38 @@ Key settings to update:
 | `ADMIN_EMAIL` | Initial admin account email seeded on first boot. |
 | `ADMIN_PASSWORD` | Strong initial admin password. |
 | `OPS_USE_SUDO` | Keep `true` when running as the `serverops` user. |
+| `PM2_USER` | OS user that owns your PM2 daemon (e.g. `ahmedadil`). Leave empty if PM2 runs as `serverops`. |
+| `PM2_BIN` | Full path to `pm2` binary (e.g. `/usr/bin/pm2` or nvm path). Defaults to `pm2`. |
+| `NODE_AGENT_TOKEN` | Optional shared secret (`openssl rand -hex 32`) for remote Hub management. |
 
-Restart ServerOps after editing `.env`:
+### 5.1 Enable Passwordless PM2 Access (`NOPASSWD`)
+
+PM2 stores its daemon and process list per OS user (`~/.pm2`). If your apps run under your own user (e.g., `ahmedadil`) instead of `serverops`, grant `serverops` passwordless `sudo` access to run `pm2` as that user:
+
+1. Find the exact `pm2` binary path while logged in as the PM2 owner user:
+   ```bash
+   which pm2
+   # Example output: /usr/bin/pm2 (or /home/ahmedadil/.nvm/versions/node/v22.x.x/bin/pm2)
+   ```
+
+2. Add a scoped `NOPASSWD` rule to `/etc/sudoers.d/serverops` (replace `ahmedadil` and `/usr/bin/pm2` with your user and `which pm2` path):
+   ```bash
+   echo 'serverops ALL=(ahmedadil) NOPASSWD: /usr/bin/pm2 *' | sudo tee -a /etc/sudoers.d/serverops
+   sudo visudo -cf /etc/sudoers.d/serverops
+   ```
+
+3. Set `PM2_USER` and `PM2_BIN` in `/opt/serverops/.env`:
+   ```env
+   PM2_USER=ahmedadil
+   PM2_BIN=/usr/bin/pm2
+   ```
+
+4. Verify passwordless PM2 access works from the `serverops` user (it should print JSON without prompting for a password):
+   ```bash
+   sudo -u serverops sudo -n -H -u ahmedadil /usr/bin/pm2 jlist
+   ```
+
+5. Restart ServerOps after editing `.env`:
 
 ```bash
 sudo systemctl restart serverops
@@ -210,7 +240,9 @@ sudo ufw status verbose
 2. Sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `/opt/serverops/.env`.
    - On the very first request, ServerOps automatically runs `src/lib/db/schema.sql` and seeds the admin user.
 3. Check your inbox for the 6-digit Mailgun 2FA OTP and enter it to complete sign-in.
-4. Once inside, you can add additional `admin` or `operator` users under **Users** (`/users`).
+4. Once inside:
+   - Open **Security / 2FA** (`/security`) to optionally enroll an **Authenticator App (TOTP)** via QR code.
+   - Open **Users** (`/users`) to add additional `admin` or `operator` accounts.
 
 ---
 

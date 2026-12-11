@@ -10,6 +10,7 @@ import {
   FileText,
   Globe,
   HardDrive,
+  KeyRound,
   LogOut,
   Menu,
   Server,
@@ -43,6 +44,7 @@ const NAV_ITEMS = [
   { href: "/pm2", label: "PM2 Processes", icon: Cpu },
   { href: "/database", label: "PostgreSQL", icon: Database },
   { href: "/users", label: "Users", icon: Users, adminOnly: true },
+  { href: "/security", label: "Security / 2FA", icon: KeyRound },
   { href: "/audit", label: "Audit Logs", icon: FileText },
 ];
 

@@ -10,7 +10,10 @@ export async function POST(req: NextRequest) {
   const ip = getClientIp(req);
 
   try {
-    const body = (await req.json()) as { challengeToken?: string };
+    const body = (await req.json()) as {
+      challengeToken?: string;
+      method?: "email" | "totp";
+    };
     const challengeToken = (body.challengeToken || "").trim();
     if (!challengeToken) {
       return NextResponse.json(
@@ -22,14 +25,17 @@ export async function POST(req: NextRequest) {
     const existing = await query<{
       otp_id: number;
       user_id: number;
+      method: string;
       created_at: Date;
       consumed_at: Date | null;
       email: string;
       name: string;
       is_active: boolean;
+      totp_enabled: boolean;
     }>(
-      `SELECT o.id AS otp_id, o.user_id, o.created_at, o.consumed_at,
-              u.email, u.name, u.is_active
+      `SELECT o.id AS otp_id, o.user_id, COALESCE(o.method, 'email') AS method,
+              o.created_at, o.consumed_at,
+              u.email, u.name, u.is_active, u.totp_enabled
        FROM otp_codes o
        JOIN users u ON u.id = o.user_id
        WHERE o.challenge_token = $1
@@ -45,9 +51,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Allow immediate switch from TOTP -> Email, enforce 30s cooldown on email resends
     const secondsSince =
       (Date.now() - new Date(record.created_at).getTime()) / 1000;
-    if (secondsSince < 30) {
+    if (record.method === "email" && body.method !== "totp" && secondsSince < 30) {
       return NextResponse.json(
         {
           error: `Please wait ${Math.ceil(30 - secondsSince)}s before requesting a new code.`,
@@ -60,13 +67,26 @@ export async function POST(req: NextRequest) {
       record.otp_id,
     ]);
 
-    const code = generateOtpCode();
     const newChallengeToken = generateToken(24);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
+    if (body.method === "totp" && record.totp_enabled) {
+      await query(
+        `INSERT INTO otp_codes (user_id, challenge_token, code_hash, method, expires_at, ip_address)
+         VALUES ($1, $2, 'totp', 'totp', $3, $4)`,
+        [record.user_id, newChallengeToken, expiresAt, ip]
+      );
+      return NextResponse.json({
+        challengeToken: newChallengeToken,
+        method: "totp",
+        expiresAt: expiresAt.toISOString(),
+      });
+    }
+
+    const code = generateOtpCode();
     await query(
-      `INSERT INTO otp_codes (user_id, challenge_token, code_hash, expires_at, ip_address)
-       VALUES ($1, $2, $3, $4, $5)`,
+      `INSERT INTO otp_codes (user_id, challenge_token, code_hash, method, expires_at, ip_address)
+       VALUES ($1, $2, $3, 'email', $4, $5)`,
       [record.user_id, newChallengeToken, sha256(code), expiresAt, ip]
     );
 
@@ -79,12 +99,13 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       challengeToken: newChallengeToken,
+      method: "email",
       deliveredVia: mailResult.deliveredVia,
       expiresAt: expiresAt.toISOString(),
     });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to resend OTP." },
+      { error: err instanceof Error ? err.message : "Failed to switch/resend 2FA." },
       { status: 500 }
     );
   }
