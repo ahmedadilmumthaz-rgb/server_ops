@@ -3,6 +3,7 @@ import { getClientIp, requireAuth } from "@/lib/auth/session";
 import { writeAuditLog } from "@/lib/audit";
 import { isLinux, runCmd, runCmdOrThrow } from "@/lib/ops/runner";
 import { assertSafeIpOrAny, assertSafeUfwPort } from "@/lib/ops/validators";
+import { proxyToRemoteIfSelected } from "@/lib/ops/hubProxy";
 
 interface UfwRule {
   number: number;
@@ -32,9 +33,11 @@ function parseUfwNumbered(output: string): UfwRule[] {
   return rules;
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const auth = await requireAuth();
   if (auth.errorResponse) return auth.errorResponse;
+  const proxied = await proxyToRemoteIfSelected(req);
+  if (proxied) return proxied;
 
   if (!isLinux()) {
     return NextResponse.json({
@@ -73,6 +76,8 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const auth = await requireAuth();
   if (auth.errorResponse) return auth.errorResponse;
+  const proxied = await proxyToRemoteIfSelected(req);
+  if (proxied) return proxied;
   const ip = getClientIp(req);
 
   if (!isLinux()) {

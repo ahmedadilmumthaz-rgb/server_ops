@@ -214,7 +214,27 @@ sudo ufw status verbose
 
 ---
 
-## 8. Updating / Redeploying
+## 8. Multi-Server Fleet Setup (One Dashboard for All VPS Hosts)
+
+You can manage multiple baremetal VPS hosts from a single **Primary Hub** dashboard:
+
+1. **On each remote VPS**, deploy ServerOps (or run it as a node agent) and generate a unique `NODE_AGENT_TOKEN` in `/opt/serverops/.env`:
+   ```bash
+   openssl rand -hex 32
+   ```
+   Set `NODE_AGENT_TOKEN=<generated-token>` in `/opt/serverops/.env` on the remote VPS, then restart:
+   ```bash
+   sudo systemctl restart serverops
+   ```
+2. **Expose the remote node securely** to your Primary Hub:
+   - **Recommended (WireGuard / Private VPN):** Bind or allow port `4500` only on your WireGuard interface (e.g., `sudo ufw allow in on wg0 to any port 4500`) and use `http://<wireguard-ip>:4500` as the Base URL.
+   - **Or via Cloudflare HTTPS:** Proxy `node2.yourdomain.com` through Nginx + Cloudflare Origin Certificate and use `https://node2.yourdomain.com`.
+3. **On your Primary Hub dashboard**, open **Fleet Servers** (`/servers`), click **Add Remote Server**, and enter the server name, Base URL, and matching `NODE_AGENT_TOKEN`.
+4. Use the **Target Server** dropdown in the sidebar (or **Manage Server** on `/servers`) to switch between servers—every module (`Overview`, `Systemctl`, `Nginx`, `UFW`, `PM2`, `PostgreSQL`, `Audit Logs`) automatically targets the selected server.
+
+---
+
+## 9. Updating / Redeploying
 
 When deploying new changes to `/opt/serverops`:
 

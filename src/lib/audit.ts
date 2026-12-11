@@ -29,7 +29,7 @@ export async function writeAuditLog(entry: AuditLogInput): Promise<void> {
          (user_id, user_email, category, action, target, details, status, error_message, ip_address)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
       [
-        entry.userId ?? null,
+        entry.userId && entry.userId > 0 ? entry.userId : null,
         entry.userEmail ?? null,
         entry.category,
         entry.action,

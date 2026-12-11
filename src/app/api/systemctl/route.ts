@@ -5,6 +5,7 @@ import { getClientIp, requireAuth } from "@/lib/auth/session";
 import { writeAuditLog } from "@/lib/audit";
 import { isLinux, runCmd, runCmdOrThrow } from "@/lib/ops/runner";
 import { assertSafeName } from "@/lib/ops/validators";
+import { proxyToRemoteIfSelected } from "@/lib/ops/hubProxy";
 
 const UNIT_DIR = process.env.SYSTEMD_UNIT_DIR || "/etc/systemd/system";
 
@@ -20,6 +21,8 @@ interface SystemdUnit {
 export async function GET(req: NextRequest) {
   const auth = await requireAuth();
   if (auth.errorResponse) return auth.errorResponse;
+  const proxied = await proxyToRemoteIfSelected(req);
+  if (proxied) return proxied;
 
   const unitParam = req.nextUrl.searchParams.get("unit");
 
@@ -104,6 +107,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const auth = await requireAuth();
   if (auth.errorResponse) return auth.errorResponse;
+  const proxied = await proxyToRemoteIfSelected(req);
+  if (proxied) return proxied;
   const ip = getClientIp(req);
 
   if (!isLinux()) {

@@ -1,12 +1,15 @@
 import os from "node:os";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import si from "systeminformation";
 import { requireAuth } from "@/lib/auth/session";
 import { query } from "@/lib/db/pool";
+import { proxyToRemoteIfSelected } from "@/lib/ops/hubProxy";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const auth = await requireAuth();
   if (auth.errorResponse) return auth.errorResponse;
+  const proxied = await proxyToRemoteIfSelected(req);
+  if (proxied) return proxied;
 
   try {
     const [cpuLoad, mem, fsSize, osInfo, netStats, cpuInfo] = await Promise.all([

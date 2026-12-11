@@ -4,10 +4,13 @@ import { writeAuditLog } from "@/lib/audit";
 import { query } from "@/lib/db/pool";
 import { isLinux, runCmdOrThrow } from "@/lib/ops/runner";
 import { assertSafeDbIdentifier } from "@/lib/ops/validators";
+import { proxyToRemoteIfSelected } from "@/lib/ops/hubProxy";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const auth = await requireAuth();
   if (auth.errorResponse) return auth.errorResponse;
+  const proxied = await proxyToRemoteIfSelected(req);
+  if (proxied) return proxied;
 
   try {
     const [versionRes, dbsRes, activityRes, rolesRes, tablesRes] =
@@ -88,6 +91,8 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const auth = await requireAdmin();
   if (auth.errorResponse) return auth.errorResponse;
+  const proxied = await proxyToRemoteIfSelected(req);
+  if (proxied) return proxied;
   const ip = getClientIp(req);
 
   let body: {

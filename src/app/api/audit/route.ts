@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth/session";
 import { query } from "@/lib/db/pool";
+import { proxyToRemoteIfSelected } from "@/lib/ops/hubProxy";
 
 export async function GET(req: NextRequest) {
   const auth = await requireAuth();
   if (auth.errorResponse) return auth.errorResponse;
+  const proxied = await proxyToRemoteIfSelected(req);
+  if (proxied) return proxied;
 
   const category = req.nextUrl.searchParams.get("category");
   const limit = Math.min(

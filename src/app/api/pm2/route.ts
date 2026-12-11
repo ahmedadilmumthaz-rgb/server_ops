@@ -3,6 +3,7 @@ import { getClientIp, requireAuth } from "@/lib/auth/session";
 import { writeAuditLog } from "@/lib/audit";
 import { isLinux, runCmd, runCmdOrThrow } from "@/lib/ops/runner";
 import { assertSafeName } from "@/lib/ops/validators";
+import { proxyToRemoteIfSelected } from "@/lib/ops/hubProxy";
 
 interface Pm2ProcessRaw {
   pm_id: number;
@@ -23,6 +24,8 @@ interface Pm2ProcessRaw {
 export async function GET(req: NextRequest) {
   const auth = await requireAuth();
   if (auth.errorResponse) return auth.errorResponse;
+  const proxied = await proxyToRemoteIfSelected(req);
+  if (proxied) return proxied;
 
   const logsTarget = req.nextUrl.searchParams.get("logs");
 
@@ -89,6 +92,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const auth = await requireAuth();
   if (auth.errorResponse) return auth.errorResponse;
+  const proxied = await proxyToRemoteIfSelected(req);
+  if (proxied) return proxied;
   const ip = getClientIp(req);
 
   if (!isLinux()) {

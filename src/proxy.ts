@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE_NAME, verifySessionJwt } from "./lib/auth/session";
+import {
+  isValidAgentBearer,
+  SESSION_COOKIE_NAME,
+  verifySessionJwt,
+} from "./lib/auth/session";
 
 const PUBLIC_PATHS = new Set(["/login", "/api/health"]);
 
@@ -11,6 +15,15 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/favicon.ico") ||
     pathname.startsWith("/api/auth/") ||
     PUBLIC_PATHS.has(pathname)
+  ) {
+    return NextResponse.next();
+  }
+
+  if (
+    pathname.startsWith("/api/") &&
+    !pathname.startsWith("/api/users") &&
+    !pathname.startsWith("/api/servers") &&
+    isValidAgentBearer(request.headers.get("authorization"))
   ) {
     return NextResponse.next();
   }

@@ -2,10 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { getClientIp, requireAdmin } from "@/lib/auth/session";
 import { writeAuditLog } from "@/lib/audit";
 import { isLinux, runCmdOrThrow } from "@/lib/ops/runner";
+import { proxyToRemoteIfSelected } from "@/lib/ops/hubProxy";
 
 export async function POST(req: NextRequest) {
   const auth = await requireAdmin();
   if (auth.errorResponse) return auth.errorResponse;
+  const proxied = await proxyToRemoteIfSelected(req);
+  if (proxied) return proxied;
   const ip = getClientIp(req);
 
   try {

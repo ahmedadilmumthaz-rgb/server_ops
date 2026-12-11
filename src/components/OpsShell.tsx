@@ -9,6 +9,7 @@ import {
   Database,
   FileText,
   Globe,
+  HardDrive,
   LogOut,
   Menu,
   Server,
@@ -25,8 +26,17 @@ interface SessionUser {
   role: "admin" | "operator";
 }
 
+interface ServerOption {
+  id: string;
+  name: string;
+  baseUrl: string;
+  isLocal: boolean;
+  isActive: boolean;
+}
+
 const NAV_ITEMS = [
   { href: "/", label: "Overview", icon: Activity },
+  { href: "/servers", label: "Fleet Servers", icon: HardDrive },
   { href: "/systemctl", label: "Systemctl", icon: Server },
   { href: "/nginx", label: "Nginx", icon: Globe },
   { href: "/ufw", label: "UFW Firewall", icon: Shield },
@@ -50,6 +60,8 @@ export function OpsShell({
   const pathname = usePathname();
   const router = useRouter();
   const [user, setUser] = useState<SessionUser | null>(null);
+  const [servers, setServers] = useState<ServerOption[]>([]);
+  const [activeServerId, setActiveServerId] = useState<string>("local");
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
@@ -59,7 +71,27 @@ export function OpsShell({
         if (d?.user) setUser(d.user);
       })
       .catch(() => {});
+
+    fetch("/api/servers")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.servers) setServers(d.servers);
+        if (d?.activeServerId) setActiveServerId(d.activeServerId);
+      })
+      .catch(() => {});
   }, []);
+
+  async function handleSelectServer(serverId: string) {
+    setActiveServerId(serverId);
+    await fetch("/api/servers/select", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ serverId }),
+    });
+    window.location.reload();
+  }
+
+  const activeServer = servers.find((s) => s.id === activeServerId);
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -78,9 +110,30 @@ export function OpsShell({
             <div className="text-sm font-bold tracking-tight text-slate-100">
               ServerOps
             </div>
-            <div className="text-[11px] text-slate-400">Baremetal VPS</div>
+            <div className="text-[11px] text-slate-400">Multi-VPS Hub</div>
           </div>
         </div>
+
+        {servers.length > 0 && (
+          <div className="mb-4">
+            <label className="block px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+              Target Server
+            </label>
+            <select
+              value={activeServerId}
+              onChange={(e) => handleSelectServer(e.target.value)}
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs font-medium text-slate-100 focus:border-sky-500 focus:outline-none"
+            >
+              {servers
+                .filter((s) => s.isActive || s.id === activeServerId)
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+        )}
 
         <nav className="space-y-1">
           {NAV_ITEMS.filter(
@@ -171,9 +224,16 @@ export function OpsShell({
               <Menu className="h-5 w-5" />
             </button>
             <div>
-              <h1 className="text-xl font-semibold tracking-tight text-slate-100">
-                {title}
-              </h1>
+              <div className="flex items-center gap-2">
+                <h1 className="text-xl font-semibold tracking-tight text-slate-100">
+                  {title}
+                </h1>
+                {activeServer && !activeServer.isLocal && (
+                  <span className="rounded-full border border-sky-500/40 bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-sky-300">
+                    Remote: {activeServer.name}
+                  </span>
+                )}
+              </div>
               {subtitle && (
                 <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>
               )}

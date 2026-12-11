@@ -5,6 +5,7 @@ import { getClientIp, requireAuth } from "@/lib/auth/session";
 import { writeAuditLog } from "@/lib/audit";
 import { isLinux, runCmd, runCmdOrThrow } from "@/lib/ops/runner";
 import { assertSafeName } from "@/lib/ops/validators";
+import { proxyToRemoteIfSelected } from "@/lib/ops/hubProxy";
 
 const SITES_AVAILABLE =
   process.env.NGINX_SITES_AVAILABLE || "/etc/nginx/sites-available";
@@ -14,6 +15,8 @@ const SITES_ENABLED =
 export async function GET(req: NextRequest) {
   const auth = await requireAuth();
   if (auth.errorResponse) return auth.errorResponse;
+  const proxied = await proxyToRemoteIfSelected(req);
+  if (proxied) return proxied;
 
   if (!isLinux()) {
     return NextResponse.json({
@@ -86,6 +89,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const auth = await requireAuth();
   if (auth.errorResponse) return auth.errorResponse;
+  const proxied = await proxyToRemoteIfSelected(req);
+  if (proxied) return proxied;
   const ip = getClientIp(req);
 
   if (!isLinux()) {

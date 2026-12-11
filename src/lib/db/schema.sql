@@ -68,3 +68,15 @@ CREATE TABLE IF NOT EXISTS metric_snapshots (
 );
 
 CREATE INDEX IF NOT EXISTS idx_metric_snapshots_created ON metric_snapshots(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS servers (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(120) NOT NULL,
+  base_url VARCHAR(255) NOT NULL,
+  token_encrypted TEXT NOT NULL,
+  notes TEXT,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  last_seen_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

@@ -1,6 +1,7 @@
 import { SignJWT, jwtVerify } from "jose";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
+import { timingSafeEqualStr } from "./crypto";
 import { ensureDbInitialized } from "../db/init";
 import { query } from "../db/pool";
 
@@ -69,7 +70,26 @@ export async function verifySessionJwt(token: string): Promise<{
   }
 }
 
+export function isValidAgentBearer(authHeader: string | null): boolean {
+  const agentToken = process.env.NODE_AGENT_TOKEN;
+  if (!agentToken || !authHeader) return false;
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  if (!match) return false;
+  return timingSafeEqualStr(match[1].trim(), agentToken);
+}
+
 export async function getSessionUser(): Promise<AuthUser | null> {
+  const hdrs = await headers();
+  if (isValidAgentBearer(hdrs.get("authorization"))) {
+    return {
+      id: 0,
+      email: "hub-agent@serverops.internal",
+      name: "Hub Agent",
+      role: "admin",
+      jti: "agent",
+    };
+  }
+
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!token) return null;
