@@ -52,6 +52,9 @@ export default function Pm2Page() {
     }
     setLinux(data.linux !== false);
     setProcesses(data.processes || []);
+    if (data.available === false && data.error) {
+      setError(data.error);
+    }
   }, []);
 
   useEffect(() => {

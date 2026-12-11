@@ -17,16 +17,25 @@ export interface CmdResult {
 export async function runCmd(
   bin: string,
   args: string[],
-  options?: { sudo?: boolean; timeoutMs?: number; input?: string }
+  options?: {
+    sudo?: boolean;
+    sudoUser?: string;
+    timeoutMs?: number;
+    input?: string;
+  }
 ): Promise<CmdResult> {
   const useSudo =
-    Boolean(options?.sudo) &&
+    (Boolean(options?.sudo) || Boolean(options?.sudoUser)) &&
     isLinux() &&
     process.env.OPS_USE_SUDO !== "false" &&
-    process.getuid?.() !== 0;
+    (Boolean(options?.sudoUser) || process.getuid?.() !== 0);
 
   const finalBin = useSudo ? "sudo" : bin;
-  const finalArgs = useSudo ? ["-n", bin, ...args] : args;
+  const finalArgs = useSudo
+    ? options?.sudoUser
+      ? ["-n", "-H", "-u", options.sudoUser, bin, ...args]
+      : ["-n", bin, ...args]
+    : args;
 
   try {
     const { stdout, stderr } = await execFileAsync(finalBin, finalArgs, {
@@ -55,7 +64,7 @@ export async function runCmd(
 export async function runCmdOrThrow(
   bin: string,
   args: string[],
-  options?: { sudo?: boolean; timeoutMs?: number }
+  options?: { sudo?: boolean; sudoUser?: string; timeoutMs?: number }
 ): Promise<string> {
   const res = await runCmd(bin, args, options);
   if (res.code !== 0) {

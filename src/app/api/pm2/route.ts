@@ -5,6 +5,15 @@ import { isLinux, runCmd, runCmdOrThrow } from "@/lib/ops/runner";
 import { assertSafeName } from "@/lib/ops/validators";
 import { proxyToRemoteIfSelected } from "@/lib/ops/hubProxy";
 
+function getPm2ExecOptions() {
+  const pm2User = process.env.PM2_USER?.trim() || undefined;
+  const pm2Bin = process.env.PM2_BIN?.trim() || "pm2";
+  return {
+    bin: pm2Bin,
+    cmdOpts: pm2User ? { sudo: true, sudoUser: pm2User } : undefined,
+  };
+}
+
 interface Pm2ProcessRaw {
   pm_id: number;
   name: string;
@@ -38,15 +47,15 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    const { bin: pm2Bin, cmdOpts } = getPm2ExecOptions();
+
     if (logsTarget) {
       const target = assertSafeName(logsTarget, "pm2 process");
-      const logsRes = await runCmd("pm2", [
-        "logs",
-        target,
-        "--nostream",
-        "--lines",
-        "100",
-      ]);
+      const logsRes = await runCmd(
+        pm2Bin,
+        ["logs", target, "--nostream", "--lines", "100"],
+        cmdOpts
+      );
       return NextResponse.json({
         linux: true,
         target,
@@ -54,7 +63,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const res = await runCmd("pm2", ["jlist"]);
+    const res = await runCmd(pm2Bin, ["jlist"], cmdOpts);
     if (res.code !== 0) {
       return NextResponse.json({
         linux: true,
@@ -115,9 +124,10 @@ export async function POST(req: NextRequest) {
   try {
     body = (await req.json()) as typeof body;
     const action = body.action || "";
+    const { bin: pm2Bin, cmdOpts } = getPm2ExecOptions();
 
     if (action === "save") {
-      await runCmdOrThrow("pm2", ["save"]);
+      await runCmdOrThrow(pm2Bin, ["save"], cmdOpts);
       await writeAuditLog({
         userId: auth.user.id,
         userEmail: auth.user.email,
@@ -145,7 +155,7 @@ export async function POST(req: NextRequest) {
       if (body.instances && body.instances > 1) {
         args.push("-i", String(Math.min(body.instances, 16)));
       }
-      await runCmdOrThrow("pm2", args);
+      await runCmdOrThrow(pm2Bin, args, cmdOpts);
       await writeAuditLog({
         userId: auth.user.id,
         userEmail: auth.user.email,
@@ -167,7 +177,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    await runCmdOrThrow("pm2", [action, target]);
+    await runCmdOrThrow(pm2Bin, [action, target], cmdOpts);
     await writeAuditLog({
       userId: auth.user.id,
       userEmail: auth.user.email,
