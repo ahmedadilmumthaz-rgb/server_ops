@@ -26,6 +26,8 @@ A full-stack Next.js (TypeScript) + PostgreSQL operations dashboard for managing
 
 See the full step-by-step guide in [deploy/DEPLOYMENT.md](deploy/DEPLOYMENT.md) (covering prerequisites, PostgreSQL, `.env`, scoped `sudoers`, `systemd`, Nginx + Cloudflare Origin Server Certificates, UFW, and troubleshooting).
 
+For **local/CGNAT servers without a public IP**, see [deploy/DEPLOYMENT_CLOUDFLARE_TUNNEL.md](deploy/DEPLOYMENT_CLOUDFLARE_TUNNEL.md) to expose and connect them via **Cloudflare Tunnel (`cloudflared`)** subdomains.
+
 Quick start on your Ubuntu/Debian VPS (with Node.js 22+, PostgreSQL, Nginx, UFW, and PM2 installed):
 
 ```bash

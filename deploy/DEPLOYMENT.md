@@ -266,27 +266,54 @@ You can manage multiple baremetal VPS hosts from a single **Primary Hub** dashbo
 
 ---
 
-## 9. Updating / Redeploying
+## 9. Updating & Redeploying
 
-When deploying new changes to `/opt/serverops`:
+Every time you make changes locally and push to Git, pull and rebuild on your VPS (and any remote/local nodes):
+
+### Step 1: Push Changes from Your Dev Machine
+
+```bash
+git add -A
+git commit -m "Describe your update"
+git push origin main
+```
+
+### Step 2: Pull, Build & Restart on the VPS
+
+**Option A — One-command update script:**
+
+```bash
+sudo bash /opt/serverops/deploy/update.sh
+```
+
+**Option B — Manual commands:**
 
 ```bash
 cd /opt/serverops
-sudo -u serverops git pull
+sudo -u serverops git pull --ff-only
 sudo -u serverops npm ci
 sudo -u serverops npm run build
 sudo systemctl restart serverops
 ```
 
-Check logs at any time with:
+> **Note:** PostgreSQL schema updates in `src/lib/db/schema.sql` run automatically on the first request after `systemctl restart serverops`.
+> If `deploy/sudoers-serverops` or `deploy/serverops.service` changed in an update, also re-copy them:
+> ```bash
+> sudo cp /opt/serverops/deploy/sudoers-serverops /etc/sudoers.d/serverops && sudo chmod 440 /etc/sudoers.d/serverops && sudo visudo -cf /etc/sudoers.d/serverops
+> sudo cp /opt/serverops/deploy/serverops.service /etc/systemd/system/serverops.service && sudo systemctl daemon-reload && sudo systemctl restart serverops
+> ```
+
+### Step 3: Verify the Update
 
 ```bash
-sudo journalctl -u serverops -n 100 -f
+sudo systemctl status serverops --no-pager
+curl -s http://127.0.0.1:4500/api/health
+sudo journalctl -u serverops -n 50 --no-pager
 ```
 
 ---
 
-## 9. Troubleshooting
+## 10. Troubleshooting
 
 - **PM2 shows empty list**: PM2 tracks processes per OS user. If your apps run under another user (e.g. `ubuntu` or `deploy`), either run PM2 under `serverops` or update `/opt/serverops/src/app/api/pm2/route.ts` / `sudoers` to invoke `pm2` as that user.
 - **`sudo: a password is required` errors**: Verify `/etc/sudoers.d/serverops` has mode `0440` and passes `sudo visudo -cf /etc/sudoers.d/serverops`, and check that binary paths (`/usr/bin/systemctl`, `/usr/sbin/nginx`, `/usr/sbin/ufw`) match `which systemctl nginx ufw` on your distro.
